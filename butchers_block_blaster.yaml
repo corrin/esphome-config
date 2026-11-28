@@ -20,6 +20,9 @@ cover:
     open_action:
       - remote_transmitter.transmit_raw:
           transmitter_id: rf_transmitter
+          # One send of 5 frames reaches only some blinds; the remote sends about 8 per press.
+          repeat:
+            times: 3
           code: [
             4854, -1552, 344, -769, 343, -767, 706, -407, 338, -769, 341, -769, 706, -406, 703, -407,
             702, -418, 340, -772, 338, -769, 705, -407, 703, -406, 702, -405, 705, -405, 703, -404,
@@ -49,6 +52,9 @@ cover:
     close_action:
       - remote_transmitter.transmit_raw:
           transmitter_id: rf_transmitter
+          # One send of 5 frames reaches only some blinds; the remote sends about 8 per press.
+          repeat:
+            times: 3
           code: [
             4858, -1553, 343, -768, 343, -771, 703, -407, 338, -767, 343, -767, 707, -405, 704, -404,
             705, -424, 335, -768, 342, -768, 705, -407, 703, -407, 701, -405, 704, -403, 706, -406,
