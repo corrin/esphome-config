@@ -46,7 +46,7 @@ cover:
     stop_action:
       - script.execute: {id: blinds_send, channel: 0x30, button: 5, check: 5}
   - platform: time_based
-    name: "Blind 1"
+    name: "Blind 1"  # Kitchen
     device_class: blind
     has_built_in_endstop: true
     open_duration: 54s
@@ -58,7 +58,7 @@ cover:
     stop_action:
       - script.execute: {id: blinds_send, channel: 0x31, button: 5, check: 5}
   - platform: time_based
-    name: "Blind 2"
+    name: "Blind 2"  # Dining, north wall double door
     device_class: blind
     has_built_in_endstop: true
     open_duration: 54s
@@ -70,7 +70,7 @@ cover:
     stop_action:
       - script.execute: {id: blinds_send, channel: 0x32, button: 5, check: 5}
   - platform: time_based
-    name: "Blind 3"
+    name: "Blind 3"  # Dining, single door
     device_class: blind
     has_built_in_endstop: true
     open_duration: 54s
@@ -82,7 +82,7 @@ cover:
     stop_action:
       - script.execute: {id: blinds_send, channel: 0x33, button: 5, check: 5}
   - platform: time_based
-    name: "Blind 4"
+    name: "Blind 4"  # Dining, east wall double door
     device_class: blind
     has_built_in_endstop: true
     open_duration: 54s
@@ -94,7 +94,7 @@ cover:
     stop_action:
       - script.execute: {id: blinds_send, channel: 0x34, button: 5, check: 5}
   - platform: time_based
-    name: "Blind 5"
+    name: "Blind 5"  # Living Room
     device_class: blind
     has_built_in_endstop: true
     open_duration: 54s
@@ -106,7 +106,7 @@ cover:
     stop_action:
       - script.execute: {id: blinds_send, channel: 0x35, button: 5, check: 5}
   - platform: time_based
-    name: "Blind 6"
+    name: "Blind 6"  # Nathan Bedroom
     device_class: blind
     has_built_in_endstop: true
     open_duration: 54s
@@ -118,7 +118,7 @@ cover:
     stop_action:
       - script.execute: {id: blinds_send, channel: 0x36, button: 5, check: 5}
   - platform: time_based
-    name: "Blind 7"
+    name: "Blind 7"  # Downstairs Hallway, double door before the Den
     device_class: blind
     has_built_in_endstop: true
     open_duration: 54s
@@ -130,7 +130,7 @@ cover:
     stop_action:
       - script.execute: {id: blinds_send, channel: 0x37, button: 5, check: 5}
   - platform: time_based
-    name: "Blind 8"
+    name: "Blind 8"  # Den
     device_class: blind
     has_built_in_endstop: true
     open_duration: 54s
