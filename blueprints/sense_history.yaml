@@ -1,0 +1,82 @@
+blueprint:
+  name: Record Schlage Sense history
+  description: >
+    Wait for the recorder to store each ESPHome queue entry before acknowledging it.
+    Activity messages show the time on the lock in Home Assistant's local time zone.
+  domain: automation
+  input:
+    queue:
+      name: Pending lock event
+      selector:
+        entity:
+          filter:
+            - integration: esphome
+              domain: sensor
+    ack:
+      name: ESPHome acknowledgement action
+      description: The ESPHome action ending in ack_sense_event.
+      selector:
+        text: {}
+mode: queued
+max: 4
+triggers:
+  - trigger: state
+    entity_id: !input queue
+    to: null
+  - trigger: homeassistant
+    event: start
+  - trigger: time_pattern
+    seconds: "/30"
+variables:
+  queue_entity: !input queue
+  ack_action: !input ack
+  stored:
+    history: {}
+  rec: "{{ states(queue_entity) | from_json({}) }}"
+conditions:
+  - condition: template
+    value_template: >
+      {{ rec is mapping and rec.get('schema') == 1
+         and rec.get('event_uid', '') is match('^[1-9][0-9]{0,19}$')
+         and rec.get('lock_timestamp') is integer and rec.lock_timestamp > 0
+         and rec.get('event_type') is integer
+         and ack_action is match('^esphome\.[a-z0-9_]+_ack_sense_event$') }}
+actions:
+  - alias: Wait for the recorder to commit this specific record
+    repeat:
+      sequence:
+        - delay:
+            seconds: 2
+        - condition: template
+          value_template: "{{ (states(queue_entity) | from_json({})) == rec }}"
+        - action: recorder.get_history
+          data:
+            entity_id:
+              - !input queue
+            start_time: "{{ (now() - timedelta(minutes=2)).isoformat() }}"
+          response_variable: stored
+      until:
+        - condition: template
+          value_template: >
+            {{ repeat.index >= 6 or states(queue_entity) in
+               (stored.history.get(queue_entity, []) | map(attribute='state') | list) }}
+  - condition: template
+    value_template: >
+      {{ (states(queue_entity) | from_json({})) == rec
+         and states(queue_entity) in
+         (stored.history.get(queue_entity, []) | map(attribute='state') | list) }}
+  - action: logbook.log
+    data:
+      name: Front Door
+      entity_id: !input queue
+      message: >-
+        {% set reasons = {1:'locked by keypad', 2:'unlocked by keypad',
+           3:'locked by thumbturn', 4:'unlocked by thumbturn', 5:'locked by one touch',
+           6:'locked over Bluetooth', 7:'unlocked over Bluetooth',
+           8:'locked by timer', 9:'unlocked by timer', 10:'jammed'} %}
+        {{ reasons.get(rec.event_type, 'event ' ~ rec.event_type) }}{% if rec.get('actor') %} ({{ rec.actor }}){% endif %} at
+        {{ rec.lock_timestamp | timestamp_custom('%Y-%m-%d %H:%M:%S %Z', true) }}
+        (record {{ rec.event_uid }})
+  - action: "{{ ack_action }}"
+    data:
+      event_uid: "{{ rec.event_uid }}"

@@ -1,0 +1,45 @@
+{
+  "title": "Sense Access",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect the front door controller",
+        "description": "Use the controller credentials. Door PINs are managed under Configure.",
+        "data": {
+          "api_key": "ESPHome encryption key",
+          "admin_token": "Controller admin token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not verify the controller connection."
+    },
+    "abort": {
+      "already_configured": "The controller is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Front door access codes",
+        "description": "Use the exact name and four-digit code. Disable keeps the entry. Revoke removes it. Check reads the lock without changing it.",
+        "data": {
+          "operation": "Operation",
+          "name": "Name",
+          "digits": "Four-digit code",
+          "disabled": "Disabled (add or check only)"
+        }
+      }
+    },
+    "error": {
+      "invalid": "Check the name and four-digit PIN.",
+      "unpaired": "Controller connected. Owner pairing is required before you can manage codes.",
+      "busy": "Controller busy. No change was started.",
+      "refused": "The lock or the access list check refused the request. Check the name, PIN and status.",
+      "uncertain": "Result unverified. Check the entry before submitting another change."
+    },
+    "abort": {
+      "verified": "The lock confirmed the requested state on read-back."
+    }
+  }
+}

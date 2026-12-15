@@ -40,8 +40,14 @@ if [ ! -x `$venv/bin/esphome ] || [ -n '$upgrade' ]; then
   `$venv/bin/pip install -q -U esphome aioesphomeapi
 fi
 mkdir -p ~/esphome-build
-cp '$src'/*.yaml ~/esphome-build/
-cd ~/esphome-build
+if [ '$Device' = 'spare_bedroom_sense' ]; then
+  export ESPHOME_BUILD_PATH="`$HOME/esphome-build"
+  cd '$src'
+else
+  cp '$src/$Device.yaml' ~/esphome-build/
+  if [ -d '$src/components' ]; then cp -r '$src/components' ~/esphome-build/; fi
+  cd ~/esphome-build
+fi
 `$venv/bin/esphome version
 `$venv/bin/esphome $esphomeArgs
 "@

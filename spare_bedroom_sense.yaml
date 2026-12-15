@@ -1,0 +1,113 @@
+# host: athom-rf-ir-remote-e1f6ac.corrin.cmeconnect.com
+esphome:
+  name: athom-rf-ir-remote-e1f6ac
+  friendly_name: Spare Bedroom Sense
+  min_version: 2026.11.1
+esp32:
+  board: esp32dev
+  flash_size: 8MB
+  flash_mode: dio
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_MBEDTLS_CMAC_C: y
+      CONFIG_MBEDTLS_HKDF_C: y
+      CONFIG_MBEDTLS_ECP_DP_SECP224R1_ENABLED: y
+logger:
+  baud_rate: 0
+  level: INFO
+api:
+  encryption:
+    key: !secret sense_api_key
+  reboot_timeout: 0s
+  actions:
+    - action: check_sense_radio
+      then:
+        - lambda: id(sense).request_handshake_test();
+    # Direct encrypted native-API client only; do not invoke through HA traces.
+    - action: check_sense_readiness
+      variables:
+        admin_token: string
+      then:
+        - lambda: |-
+            bool authorized = id(sense).authorize_admin(admin_token.c_str(), admin_token.size());
+            mbedtls_platform_zeroize(const_cast<char *>(admin_token.c_str()), admin_token.size());
+            if (authorized) id(sense).check_readiness();
+    - action: provision_sense_owner
+      variables:
+        admin_token: string
+        programming_code: string
+      then:
+        - lambda: |-
+            bool authorized = id(sense).authorize_admin(admin_token.c_str(), admin_token.size());
+            mbedtls_platform_zeroize(const_cast<char *>(admin_token.c_str()), admin_token.size());
+            if (authorized) id(sense).arm_owner_operation();
+            if (authorized) id(sense).request_owner_pairing(const_cast<char *>(programming_code.c_str()), programming_code.size());
+            else mbedtls_platform_zeroize(const_cast<char *>(programming_code.c_str()), programming_code.size());
+    - action: change_sense_access
+      variables:
+        admin_token: string
+        operation: string
+        name: string
+        digits: string
+        start_blocked: bool
+      then:
+        - lambda: |-
+            bool authorized = id(sense).authorize_admin(admin_token.c_str(), admin_token.size());
+            mbedtls_platform_zeroize(const_cast<char *>(admin_token.c_str()), admin_token.size());
+            if (authorized) id(sense).arm_owner_operation();
+            if (authorized) id(sense).request_access_change(const_cast<char *>(operation.c_str()), operation.size(), const_cast<char *>(name.c_str()), name.size(), const_cast<char *>(digits.c_str()), digits.size(), start_blocked);
+            else {
+              mbedtls_platform_zeroize(const_cast<char *>(operation.c_str()), operation.size());
+              mbedtls_platform_zeroize(const_cast<char *>(name.c_str()), name.size());
+              mbedtls_platform_zeroize(const_cast<char *>(digits.c_str()), digits.size());
+            }
+    - action: ack_sense_event
+      variables:
+        event_uid: string
+      then:
+        - lambda: id(sense).acknowledge_event(event_uid);
+ota:
+  - platform: esphome
+    password: !secret sense_ota_password
+    on_begin:
+      - lambda: id(sense).suspend_for_ota();
+wifi:
+  domain: .corrin.cmeconnect.com
+  ap:
+    password: !secret sense_ap_password
+  reboot_timeout: 0s
+captive_portal:
+improv_ble:
+  authorizer: none
+esp32_ble_tracker:
+  scan_parameters:
+    active: true
+ble_client:
+  - mac_address: ED:A2:35:31:B3:88
+    id: sense_ble
+    auto_connect: false
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [schlage_sense]
+time:
+  - platform: homeassistant
+    id: sense_ha_time
+    update_interval: 60s
+    on_time_sync:
+      - lambda: id(sense).note_ha_time();
+schlage_sense:
+  id: sense
+  admin_token: !secret sense_admin_token
+  ha_time_id: sense_ha_time
+  ble_client_id: sense_ble
+  status:
+    name: Sense Protocol Status
+  lock_state:
+    name: Sense Lock State
+  event_head:
+    name: Pending Lock Event
+  queue_status:
+    name: History Queue
