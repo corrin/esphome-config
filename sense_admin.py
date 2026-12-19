@@ -16,10 +16,15 @@ import re
 import sys
 
 import aioesphomeapi as api
-import yaml
 
 
 ROOT = Path(__file__).resolve().parent
+# The house's one secrets file; the same relative path works from WSL's /mnt/c.
+SECRETS = ROOT.parents[1] / "Documents" / "Home Assistant" / "secrets.local.json"
+
+
+def secret(name: str) -> str:
+    return json.loads(SECRETS.read_text(encoding="utf-8"))["esphome"][name]
 NODE = "athom-rf-ir-remote-e1f6ac"
 MAC = "f8b3b7e1f6ac"
 HOST = NODE + ".corrin.cmeconnect.com"
@@ -63,7 +68,7 @@ def defaults(path):
 
 
 def client():
-    key = yaml.safe_load((ROOT / "secrets.yaml").read_text(encoding="utf-8"))["sense_api_key"]
+    key = secret("sense_api_key")
     if len(base64.b64decode(key, validate=True)) != 32:
         raise ValueError("Expected a 32-byte API key")
     return api.APIClient(HOST, 6053, noise_psk=key, expected_name=NODE, expected_mac=MAC,
@@ -130,9 +135,8 @@ async def run(args):
         from custom_components.sense_access.controller import Controller
         entries = load_access(args.file)
         original = defaults(args.file)
-        settings = yaml.safe_load((ROOT / "secrets.yaml").read_text())
-        async with Controller(dict(api_key=settings["sense_api_key"],
-                                   admin_token=settings["sense_admin_token"])) as target:
+        async with Controller(dict(api_key=secret("sense_api_key"),
+                                   admin_token=secret("sense_admin_token"))) as target:
             await recover(target, entries, args.command == "restore-backup")
             # The absent check rejects a match on either label or PIN.
             for pin in original:
@@ -149,7 +153,7 @@ async def run(args):
             status = "Sense Protocol Status"
             await board.wait(status, bool, 8)
             board.states.pop(status, None)
-            token = yaml.safe_load((ROOT / "secrets.yaml").read_text())["sense_admin_token"]
+            token = secret("sense_admin_token")
             await board.send("check_sense_readiness", {"admin_token": token})
             ready = await board.wait(status, lambda s: s in {
                 "unpaired_ready", "unpaired_storage_unavailable", "unpaired_waiting_for_time"}, 8)
@@ -184,7 +188,7 @@ async def run(args):
                 data = dict(operation=args.operation, name=args.name, digits=digits,
                             start_blocked=blocked or args.disabled)
                 success = {"access_change_acknowledged", "access_already_set"}
-            data["admin_token"] = yaml.safe_load((ROOT / "secrets.yaml").read_text())["sense_admin_token"]
+            data["admin_token"] = secret("sense_admin_token")
             board.states.pop(status, None)
             await board.send(action, data)
             result = await board.wait(status, lambda s: s in success or (

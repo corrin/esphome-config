@@ -24,6 +24,14 @@ $hostLine = Select-String -Path $yaml -Pattern '^# host:\s*(\S+)' | Select-Objec
 if (-not $hostLine) { throw "$Device.yaml has no '# host: <name>' line" }
 $deviceHost = $hostLine.Matches[0].Groups[1].Value
 
+# secrets.yaml is generated: the values live only in the house's one secrets
+# file, under "esphome". JSON is valid YAML; no BOM, which ESPHome rejects.
+$secrets = Join-Path $PSScriptRoot '..\..\Documents\Home Assistant\secrets.local.json'
+$esp = (Get-Content $secrets -Raw | ConvertFrom-Json).esphome
+if (-not $esp) { throw "$secrets has no esphome section" }
+[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'secrets.yaml'), ($esp | ConvertTo-Json -Compress),
+    (New-Object Text.UTF8Encoding $false))
+
 $src = (wsl wslpath -a ($PSScriptRoot -replace '\\', '/')).Trim()
 $upgrade = if ($Update) { 'yes' } else { '' }
 $esphomeArgs = switch ($Action) {

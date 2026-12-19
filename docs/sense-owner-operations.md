@@ -27,8 +27,10 @@ from the same backup. This fallback requires the original programming informatio
 
 ## Required deployment configuration
 
-The controller uses `spare_bedroom_sense.yaml`. Its ignored local
-`secrets.yaml` must provide these names; no values belong in Git:
+The controller uses `spare_bedroom_sense.yaml`. The values live only in the house
+secrets file (`Documents\Home Assistant\secrets.local.json`, section `esphome`);
+`esphome.ps1` writes the ignored `secrets.yaml` from it before every build, and
+`sense_admin.py` reads it directly. No values belong in Git. The names:
 
 - `sense_api_key`: normal ESPHome Noise key (base64, 32 bytes).
 - `sense_ota_password`: ESPHome OTA password.
@@ -42,7 +44,7 @@ programming-code authenticated protocol; API encryption protects delivery of
 that code to the board. OTA begin disconnects BLE, clears transient operations
 and leaves the device paused for recovery until reboot. Queue contents persist.
 
-For a normal build using this checkout's ignored `secrets.yaml`:
+For a normal build:
 
 ```powershell
 .\esphome.ps1 spare_bedroom_sense compile

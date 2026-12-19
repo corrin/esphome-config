@@ -110,8 +110,8 @@ No programming code is persisted. Pairing failures never retry automatically;
 145 remains a persistent hard stop. NVS encryption and real-radio compatibility
 remain deployment review items.
 
-`spare_bedroom_sense.yaml` requires API/OTA/AP protection through the ignored local
-`secrets.yaml`, plus the admin token. See `sense-owner-operations.md` for required names,
+`spare_bedroom_sense.yaml` requires API/OTA/AP protection and the admin token, from the
+`esphome` section of the house `secrets.local.json`. See `sense-owner-operations.md` for required names,
 the sensitive direct-API contract, single access-code changes and test details.
 
 ## HA interface and pending history work
