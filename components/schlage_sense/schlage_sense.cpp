@@ -28,6 +28,7 @@ void Sense::fail_(const char *s,bool hard) {
   if(session_.stage==Session::CLAIM||session_.stage==Session::CLAIM_CONFIRM) {
     hard=true; s="owner_claim_outcome_unknown";
   }
+  bolt_pending_=false;
   bool was_pairing=pairing_active_;
   if(access_.active()) {
     if(access_sent_&&std::string(s)!="pairing_reset_required_145") s="access_change_outcome_unknown";
@@ -101,7 +102,7 @@ void Sense::pairing_result_() {
 }
 void Sense::arm_owner_operation() {
   if(!owner_.valid()) { arm_owner_pairing(); return; }
-  if(blocked_||phase_!=READY||!secure_provisioning_()) { report_("access_not_available"); return; }
+  if(blocked_||phase_!=READY||bolt_pending_||!secure_provisioning_()) { report_("access_not_available"); return; }
   access_armed_=true; access_arm_deadline_=millis()+30000; report_("access_armed");
 }
 void Sense::request_access_change(char *operation,size_t operation_size,char *name,size_t name_size,char *digits,size_t digits_size,bool blocked) {
@@ -177,10 +178,16 @@ void Sense::session_result_() {
   if(session_.stage==Session::READY) {
     phase_=READY; retry_count_=0;
     if(session_.completed==Session::STATE) {
+      bolt_pending_=false;
       poll_at_=millis()+30000;
       lock_state_->publish_state(session_.lock);
     }
-    finish_read_(millis());
+    bool managing=access_.active();
+    if(session_.completed==Session::BOLT_WRITE) {
+      // A command response does not establish the physical position.
+      poll_at_=millis()+2500;
+    } else finish_read_(millis());
+    if(managing&&!access_.active()) { result_hold_=true; result_at_=millis(); }
     if(session_.stage==Session::FAILED) { fail_(session_.error,session_.hard_stop); return; }
     if(session_.stage!=Session::READY) phase_=MESSAGES;
     report_(capture_blocked_&&std::string(session_.error)=="owner_authenticated"?"owner_authenticated_history_capture_paused":session_.error);
@@ -207,10 +214,34 @@ void Sense::receive_(const uint8_t *v,size_t n) {
     // The final indication can precede the final WRITE_CHAR acknowledgement.
     // Defer RPC advancement until the queued write is acknowledged.
     if(write_pending_) return;
-    message_complete_=false;
-    if(pairing_active_) { pairing_.message(incoming_,pairing_epoch_(),pairing_rng_); wipe(incoming_); pairing_result_(); }
-    else { session_.message(incoming_); wipe(incoming_); session_result_(); }
+    process_reply_();
   }
+}
+void Sense::process_reply_() {
+  message_complete_=false;
+  if(pairing_active_) {
+    bool starting=pairing_.stage==OwnerPairSession::START;
+    pairing_.message(incoming_,pairing_epoch_(),pairing_rng_); wipe(incoming_);
+    if(starting) ESP_LOGI("schlage_sense","pairing start reply: session id major %d, point major %d, point %u bytes",
+                          pairing_.start_id_type,pairing_.start_point_type,unsigned(pairing_.start_point_len));
+    pairing_result_();
+  }
+  else { session_.message(incoming_); wipe(incoming_); session_result_(); }
+}
+void Sense::set_bolt(bool locked) {
+  if(phase_!=READY || blocked_ || !secure_provisioning_() || !owner_.valid() ||
+     access_.active() || access_armed_ || bolt_pending_ || write_pending_) {
+    report_("bolt_not_available");
+    return;
+  }
+  if(!session_.set_bolt(locked)) {
+    if(session_.stage==Session::FAILED) session_result_();
+    else report_("bolt_not_available");
+    return;
+  }
+  bolt_pending_=true;
+  lock_state_->publish_state("unknown");
+  session_result_();
 }
 void Sense::loop() {
   uint32_t now=millis();
@@ -224,8 +255,12 @@ void Sense::loop() {
     phase_=SEARCHING; deadline_=now+20000; report_("owner_connecting"); parent()->set_auto_connect(true);
   }
   if(phase_==READY) {
+    // A background read can overwrite the operation result before API delivery.
+    if(access_.active()) { schedule_reads_(now); return; }
+    if(result_hold_ && uint32_t(now-result_at_)<1000) return;
+    result_hold_=false;
     if(int32_t(now-poll_at_)>=0) { session_.get_state(); session_result_(); }
-    else schedule_reads_(now);
+    else if(!bolt_pending_) schedule_reads_(now);
   }
 }
 void Sense::acknowledge_event(const std::string &event_uid) {
@@ -361,9 +396,7 @@ void Sense::gattc_event_handler(esp_gattc_cb_event_t event,esp_gatt_if_t,esp_ble
       }
       if(!write_pending_&&pairing_active_&&phase_==MESSAGES&&!pairing_.out.empty()) pairing_result_();
       if(!write_pending_&&!pairing_active_&&phase_==MESSAGES&&session_.stage==Session::SAT&&!session_.out.empty()) session_result_();
-      if(!write_pending_&&message_complete_) { message_complete_=false;
-    if(pairing_active_) { pairing_.message(incoming_,pairing_epoch_(),pairing_rng_); wipe(incoming_); pairing_result_(); }
-    else { session_.message(incoming_); wipe(incoming_); session_result_(); } }
+      if(!write_pending_&&message_complete_) process_reply_();
       break;
     case ESP_GATTC_NOTIFY_EVT:
       if(p->notify.handle!=tx_) break;

@@ -1,4 +1,5 @@
 #pragma once
+#include "esphome/core/log.h"
 #include "esphome/core/component.h"
 #include "esphome/core/hal.h"
 #include "esphome/components/ble_client/ble_client.h"
@@ -19,6 +20,7 @@ class Sense : public Component, public ble_client::BLEClientNode {
   void set_queue_status(text_sensor::TextSensor *s) { queue_status_=s; }
   void set_ha_time(time::RealTimeClock *clock) { ha_time_=clock; }
   void note_ha_time() { ha_time_synced_=true; ha_time_at_=millis(); }
+  void set_bolt(bool locked);
   void arm_owner_pairing();
   void arm_owner_operation();
   void set_admin_token(const char *token) { admin_token_=token; }
@@ -44,11 +46,13 @@ class Sense : public Component, public ble_client::BLEClientNode {
   void suspend_for_ota() { fail_("ota_paused",true); }
   void gattc_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_t gattc_if, esp_ble_gattc_cb_param_t *p) override;
  protected:
-  void report_(const char *s) { status_->publish_state(s); }
+  // Status strings never carry codes, tokens or packet bytes.
+  void report_(const char *s) { if(status_->state!=s) ESP_LOGI("schlage_sense", "status %s", s); status_->publish_state(s); }
   void fail_(const char *s,bool hard=false);
   bool write_(const uint8_t *data,size_t size);
   void send_message_(Bytes data);
   void send_next_();
+  void process_reply_();
   void receive_(const uint8_t *data,size_t size);
   void session_result_();
   void pairing_result_();
@@ -77,6 +81,9 @@ class Sense : public Component, public ble_client::BLEClientNode {
   OwnerCredentials owner_; OwnerStore store_; Session session_;
   uint16_t rx_{0},tx_{0},cccd_{0};
   enum Phase { IDLE, SEARCHING, SUBSCRIBING, INDICATING, CONFIRM, MESSAGES, READY, STOPPED } phase_{IDLE};
+  bool result_hold_{false};
+  uint32_t result_at_{0};
+  bool bolt_pending_{false};
   uint32_t deadline_{0},connect_deadline_{0},retry_at_{0},poll_at_{0};
   unsigned retry_count_{0};
   bool test_{false},blocked_{false},write_pending_{false};

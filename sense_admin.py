@@ -189,7 +189,7 @@ async def run(args):
             await board.send(action, data)
             result = await board.wait(status, lambda s: s in success or (
                 args.command == "pair" and board.states.get("Sense Lock State") in {"locked", "unlocked"})
-                or s.endswith(
+                or s.startswith(("pairing_bad_", "pairing_invalid_", "unknown_bolt_state", "owner_authenticated_position_unknown")) or s.endswith(
                 ("_refused", "_failed", "_declined", "_expired", "_invalid", "_unknown",
                  "_145", "_by_precheck", "_timeout", "_not_available", "_fresh_ha_time",
                  "_rejected", "_history_capture_paused", "_invalid_response")), 90)

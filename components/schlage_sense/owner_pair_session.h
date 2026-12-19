@@ -30,9 +30,11 @@ class OwnerPairSession {
     Value result; int status=rpc_result(response,stage==START?1:3,result);
     if(status!=0) return fail(status==145?"pairing_reset_required_145":status>0?"owner_pairing_rejected":"pairing_invalid_response");
     if(stage==START) {
+      const auto *id=result.get(0); const auto *server=result.get(1);
+      start_id_type=id?id->type:-1; start_point_type=server?server->type:-1; start_point_len=server?server->bytes.size():0;
       bool ok=pair_.confirm(result,code_,epoch,rng,out);
       wipe_string(code_);
-      if(!ok) return fail("pairing_invalid_commitment_or_time");
+      if(!ok) return fail(pair_.why);
       stage=CONFIRM; error="owner_pairing_confirm"; return true;
     }
     if(!pair_.finish(result,candidate)) return fail("pairing_token_authentication_failed");
@@ -40,6 +42,8 @@ class OwnerPairSession {
   }
   bool fail(const char *why) { clear(); stage=FAILED; error=why; return false; }
   bool holds_code() const { return !code_.empty(); }
+  // Shape of the pairing-start reply, for diagnostics; never its contents.
+  int start_id_type{-1}, start_point_type{-1}; size_t start_point_len{0};
   Stage stage{OFF}; const char *error{"pairing_idle"}; Bytes out; OwnerCredentials candidate;
  private: OwnerPairing pair_; std::string code_;
 };

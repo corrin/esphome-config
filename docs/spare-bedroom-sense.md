@@ -1,4 +1,49 @@
-# Spare bedroom Schlage Sense firmware
+# Spare Bedroom Athom
+
+The deployed ESPHome Bluetooth proxy lets Home Assistant own the Schlage
+Sense pairing. Keep the ESPHome API and OTA secrets in the local secrets
+file. The board stores its Wi-Fi settings in flash. Use an OTA application
+image to preserve them.
+
+`spare_bedroom_sense.yaml` builds a standalone controller that competes
+with Home Assistant for the lock connection. Use the following configuration
+for the proxy.
+
+```yaml
+# host: athom-rf-ir-remote-e1f6ac.corrin.cmeconnect.com
+esphome:
+  name: athom-rf-ir-remote-e1f6ac
+  friendly_name: Spare Bedroom Sense
+  min_version: 2026.11.1
+esp32:
+  board: esp32dev
+  flash_size: 8MB
+  flash_mode: dio
+  framework:
+    type: esp-idf
+logger:
+  baud_rate: 0
+  level: INFO
+api:
+  batch_delay: 0ms
+  encryption:
+    key: !secret sense_api_key
+  reboot_timeout: 0s
+ota:
+  - platform: esphome
+    password: !secret sense_ota_password
+wifi:
+  domain: .corrin.cmeconnect.com
+  ap:
+    password: !secret sense_ap_password
+  reboot_timeout: 0s
+captive_portal:
+esp32_ble_tracker:
+bluetooth_proxy:
+  active: true
+```
+
+## Standalone controller reference
 
 Target: Athom RF IR Remote ESP32 esp32dev, 8 MB DIO;
 athom-rf-ir-remote-e1f6ac.corrin.cmeconnect.com. Lock: BE479CEN619,

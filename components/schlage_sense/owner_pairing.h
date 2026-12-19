@@ -24,22 +24,28 @@ class OwnerPairing {
     wipe(request);
     const auto *id = result.get(0);
     const auto *server = result.get(1);
-    if (!rng || !id || id->type != 0 || !server || server->type != 2 ||
-        server->bytes.size() != 56 || epoch < 1609459200U || code.size() != 6 ||
-        code.find_first_not_of("0123456789") != std::string::npos) return false;
+    // The session ID is echoed back with its own CBOR major type: the lock
+    // may issue a negative integer.
+    if (!id || id->type > 1) { why = "pairing_bad_session_id"; return false; }
+    if (!server || server->type != 2 || server->bytes.size() != 56) { why = "pairing_bad_server_point"; return false; }
+    if (epoch < 1609459200U) { why = "pairing_bad_time"; return false; }
+    if (!rng || code.size() != 6 ||
+        code.find_first_not_of("0123456789") != std::string::npos) { why = "pairing_invalid_request"; return false; }
     Bytes commitment;
-    if (!exchange_(code, server->bytes, rng, commitment)) { clear(); return false; }
+    if (!exchange_(code, server->bytes, rng, commitment)) { clear(); why = "pairing_spake_failed"; return false; }
     Bytes clock{0xa1, 0}, encrypted;
     typed(clock, 0, epoch);
-    if (!eax(key_, Bytes{0}, clock, encrypted, false)) { clear(); return false; }
+    if (!eax(key_, Bytes{0}, clock, encrypted, false)) { clear(); why = "pairing_timestamp_failed"; return false; }
     request = {0xa3,1,3,2,3,16,0xa3,0};
-    typed(request, 0, id->number);
+    typed(request, id->type, id->number);
     request.push_back(1);
     bstr(request, commitment);
     request.push_back(2);
     bstr(request, encrypted);
     return true;
   }
+
+  const char *why{"pairing_idle"};
 
   bool finish(const Value &result, OwnerCredentials &owner) {
     const auto *tokens = result.get(0);

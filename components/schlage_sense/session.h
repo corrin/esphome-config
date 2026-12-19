@@ -12,7 +12,7 @@ struct OwnerCredentials {
 };
 class Session {
  public:
-  enum Stage { OFF, CONFIRM, SAT, AUTH, CLAIM, CLAIM_CONFIRM, STATE, HISTORY_CHECK, HISTORY_READ, CODES_CHECK, CODES_READ, ACCESS_WRITE, READY, FAILED };
+  enum Stage { OFF, CONFIRM, SAT, AUTH, CLAIM, CLAIM_CONFIRM, STATE, HISTORY_CHECK, HISTORY_READ, CODES_CHECK, CODES_READ, ACCESS_WRITE, BOLT_WRITE, READY, FAILED };
   void reset() { management_=nullptr; history_events.clear(); access_codes.clear(); code_candidates_.clear(); completed=OFF; read_error=0; more=false; available=false; cipher_.reset(); wipe(client_); wipe(server_); wipe(tag_); wipe(out); stage=OFF; lock="unknown"; error="disconnected"; hard_stop=false; }
   bool begin(const OwnerCredentials &owner,const Bytes &random,bool claim=false) {
     claim_=claim;
@@ -42,16 +42,16 @@ class Session {
       if(!ok) return fail("encryption_failed",true);
       stage=AUTH; error="owner_auth_pending"; return true;
     }
-    if(stage!=AUTH&&stage!=CLAIM&&stage!=CLAIM_CONFIRM&&stage!=STATE&&stage!=HISTORY_CHECK&&stage!=HISTORY_READ&&stage!=CODES_CHECK&&stage!=CODES_READ&&stage!=ACCESS_WRITE) return fail("unexpected_message",true);
+    if(stage!=AUTH&&stage!=CLAIM&&stage!=CLAIM_CONFIRM&&stage!=STATE&&stage!=HISTORY_CHECK&&stage!=HISTORY_READ&&stage!=CODES_CHECK&&stage!=CODES_READ&&stage!=ACCESS_WRITE&&stage!=BOLT_WRITE) return fail("unexpected_message",true);
     Bytes plain;
     if(!cipher_.crypt(b,plain,true)) return fail("authentication_failed",true);
-    uint32_t id=stage==CLAIM?4:stage==CLAIM_CONFIRM?5:stage==HISTORY_CHECK?2:stage==CODES_READ?4:stage==ACCESS_WRITE?write_id_:3;
+    uint32_t id=stage==BOLT_WRITE?7:stage==CLAIM?4:stage==CLAIM_CONFIRM?5:stage==HISTORY_CHECK?2:stage==CODES_READ?4:stage==ACCESS_WRITE?write_id_:3;
     Value result; int code=rpc_result(plain,id,result); wipe(plain);
     if(code!=0) {
       if(stage==CLAIM||stage==CLAIM_CONFIRM)
         return fail(code==145?"pairing_reset_required_145":code>0?"owner_claim_declined":"owner_claim_invalid",true);
       if(code>0&&code!=145&&stage!=AUTH&&stage!=STATE) {
-        completed=stage; read_error=code; stage=READY; error=completed==ACCESS_WRITE?"access_change_declined":"owner_read_declined"; return true;
+        completed=stage; read_error=code; stage=READY; error=completed==BOLT_WRITE?"bolt_declined":completed==ACCESS_WRITE?"access_change_declined":"owner_read_declined"; return true;
       }
       return fail(code==145?"pairing_reset_required_145":code>0?"owner_rpc_declined":"invalid_rpc_response",true);
     }
@@ -78,7 +78,13 @@ class Session {
     completed=stage;
     if(stage==STATE) {
       lock=bolt_state(result);
-      if(std::string(lock)=="unknown") return fail("unknown_bolt_state",false);
+      if(std::string(lock)=="unknown") {
+        // Status 3 means unknown position within a valid authenticated reply.
+        if(uint_is(bolt_property(result),3)) {
+          stage=READY; error="owner_authenticated_position_unknown"; return true;
+        }
+        return fail("unknown_bolt_state",false);
+      }
     } else if(stage==HISTORY_CHECK||stage==CODES_CHECK) {
       auto *v=result.get(17);
       if(!v||v->type!=0) return fail("invalid_availability_response",true);
@@ -86,6 +92,8 @@ class Session {
       if(stage==CODES_CHECK&&!available) access_codes.clear();
     } else if(stage==HISTORY_READ) {
       if(!history_batch(result,history_events,more)) return fail("invalid_history_response",false);
+    } else if(stage==BOLT_WRITE) {
+      stage=READY; error="bolt_acknowledged"; return true;
     } else if(stage==ACCESS_WRITE) {
       stage=READY; error="access_change_acknowledged"; return true;
     } else {
@@ -112,6 +120,19 @@ class Session {
   bool read_history() { history_events.clear(); return request_({0xa3,1,8,2,3,16,0xa2,0,3,1,1},HISTORY_READ); }
   bool list_access_codes() { code_candidates_.clear(); return request_({0xa3,1,8,2,3,16,0xa3,0,4,1,6,2,0xa1,0,0},CODES_CHECK); }
   bool read_access_code() { return request_({0xa3,1,8,2,4,16,0xa2,0,4,1,5},CODES_READ); }
+  // SaveData on trait 1, property 0, with the reference client's 16-byte actor ID.
+  static Bytes bolt_request(bool locked) {
+    Bytes request{0xa3,1,8,2,7,16,0xa3,0,1,1,0,2,0xa2,0,uint8_t(locked),1};
+    constexpr char actor[]="ble2mqtt-schlage";
+    bstr(request,Bytes(actor,actor+16));
+    return request;
+  }
+  bool set_bolt(bool locked) {
+    if(std::string(lock)=="unknown" || stage!=READY || management_ || claim_ || completed==OFF) return false;
+    if(!request_(bolt_request(locked),BOLT_WRITE)) return false;
+    error="bolt_pending";
+    return true;
+  }
   bool get_state() {
     if(stage!=READY) return false;
     if(!request_({0xa2,1,6,2,3},STATE)) return false;

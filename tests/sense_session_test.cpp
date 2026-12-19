@@ -11,6 +11,9 @@ void auth(Session &s,OwnerCredentials &c) {
  assert(s.message(fixtures::auth_response)); assert(s.stage==Session::STATE); assert(s.out==fixtures::state_request);
 }
 int main() {
+ { Session s; assert(!s.set_bolt(false)); assert(!s.set_bolt(true));
+   assert(Session::bolt_request(true)==hex("a30108020710a30001010002a200010150626c65326d7174742d7363686c616765"));
+   assert(Session::bolt_request(false)==hex("a30108020710a30001010002a200000150626c65326d7174742d7363686c616765")); }
  // EAX paper vector 2, also retained in the MIT Go library's crypto_test.go.
  Bytes out,plain;
  assert(eax(hex("91945d3f4dcbee0bf45ef52255f095a4"),hex("becaf043b0a23d843194ba972c66debd"),hex("f7fb"),out,false,hex("fa3bfd4806eb53fa")));
@@ -19,6 +22,9 @@ int main() {
  assert(plain==hex("f7fb"));
  OwnerCredentials c; c.cat=fixtures::cat; c.sat=fixtures::sat;
  assert(c.valid());
+ { Session s; auth(s,c); assert(!s.set_bolt(false)); assert(s.message(fixtures::state_locked));
+   assert(s.set_bolt(false)); assert(!s.set_bolt(true));
+   assert(!s.message(fixtures::history_check_response)); assert(s.hard_stop); }
  { Session s; auth(s,c); assert(s.message(fixtures::state_locked)); assert(std::string(s.lock)=="locked");
    assert(s.get_state()); assert(s.out==fixtures::state_poll_request); assert(s.message(fixtures::state_poll_response)); assert(std::string(s.lock)=="unlocked");
    s.reset(); assert(std::string(s.lock)=="unknown"); auth(s,c); assert(s.message(fixtures::state_unlocked)); }

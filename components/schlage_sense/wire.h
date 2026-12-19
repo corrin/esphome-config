@@ -92,10 +92,14 @@ inline Bytes serialize(const Macaroon &m) {
   Bytes body; typed(body,4,m.caveats.size()); for(const auto &c:m.caveats) bstr(body,c); bstr(body,m.tag);
   Bytes out; bstr(out,body); wipe(body); return out;
 }
-inline const char *bolt_state(const Value &result) {
+inline const Value *bolt_property(const Value &result) {
   const Value *p=&result;
-  for(auto key:{1,0,0,1,0}) { p=p->get(key); if(!p) return "unknown"; }
-  if(p->type!=0) return "unknown";
+  for(auto key:{1,0,0,1,0}) { p=p->get(key); if(!p) return nullptr; }
+  return p;
+}
+inline const char *bolt_state(const Value &result) {
+  const auto *p=bolt_property(result);
+  if(!p||p->type!=0) return "unknown";
   switch(p->number) { case 1:case 2:case 6:return "locked"; case 0:case 5:return "unlocked"; default:return "unknown"; }
 }
 }

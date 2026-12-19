@@ -17,6 +17,7 @@ logger:
   baud_rate: 0
   level: INFO
 api:
+  batch_delay: 0ms
   encryption:
     key: !secret sense_api_key
   reboot_timeout: 0s
@@ -106,8 +107,22 @@ schlage_sense:
   status:
     name: Sense Protocol Status
   lock_state:
+    id: sense_position
     name: Sense Lock State
   event_head:
     name: Pending Lock Event
   queue_status:
     name: History Queue
+
+lock:
+  - platform: template
+    name: Deadbolt
+    optimistic: false
+    lambda: |-
+      if (id(sense_position).state == "locked") return LOCK_STATE_LOCKED;
+      if (id(sense_position).state == "unlocked") return LOCK_STATE_UNLOCKED;
+      return LOCK_STATE_NONE;
+    lock_action:
+      - lambda: id(sense).set_bolt(true);
+    unlock_action:
+      - lambda: id(sense).set_bolt(false);

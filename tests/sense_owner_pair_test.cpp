@@ -1,3 +1,4 @@
+#include <string>
 #include "../components/schlage_sense/owner_pairing.h"
 #include "sense_fixtures.h"
 #include <cassert>
@@ -42,4 +43,18 @@ int main() {
   assert(pair.finish(good,owner));
   assert(owner.cat==fixtures::cat && owner.sat==fixtures::sat);
   assert(!pair.finish(good,owner));
+  // A negative session ID (CBOR major 1) is echoed back unchanged.
+  Bytes negative_bytes{0xa2,0,0x26,1};
+  bstr(negative_bytes, peer);
+  Value negative;
+  assert(decode(negative_bytes,negative));
+  OwnerPairing negative_pair;
+  assert(negative_pair.confirm(negative,"123456",1700000000,fixture_rng,request));
+  assert(request[7]==0x00 && request[8]==0x26);
+  Bytes short_bytes{0xa2,0,7,1};
+  bstr(short_bytes, Bytes(peer.begin(),peer.end()-1));
+  Value short_point;
+  assert(decode(short_bytes,short_point));
+  assert(!negative_pair.confirm(short_point,"123456",1700000000,fixture_rng,request));
+  assert(std::string(negative_pair.why)=="pairing_bad_server_point");
 }
